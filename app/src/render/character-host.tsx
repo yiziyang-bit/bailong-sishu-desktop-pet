@@ -15,7 +15,7 @@ import type { Live2DModel } from 'pixi-live2d-display-lipsyncpatch/cubism4';
 interface Props {
   character: Live2DCharacter;
   /** 资源根 */
-  roots: { live2d: string; sprite: string };
+  roots: { live2d: string; live2dBuiltin?: string; sprite: string };
   onLoaded?: () => void;
   onError?: (err: Error) => void;
   onContextMenu?: (e: { clientX: number; clientY: number }) => void;
@@ -588,6 +588,8 @@ export const CharacterHost = forwardRef<CharacterHostHandle, Props>(function Cha
           const px = Math.round(localX * dpr);
           const py = Math.round((stageH - localY) * dpr); // WebGL Y 反向
           try {
+            // PIXI 默认 preserveDrawingBuffer=false，读像素前同步重绘一帧避免 alpha 恒为 0
+            appRef.current.render();
             gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, hitPixel);
             onPixel = hitPixel[3] > 16;
           } catch {
@@ -598,11 +600,10 @@ export const CharacterHost = forwardRef<CharacterHostHandle, Props>(function Cha
 
       // forcePassthroughOff = lightbox / 全屏 modal 打开期间,强制不穿透,
       // 否则模型外区域 hit-test 会判定 inside=false → 开启穿透 → 用户点 × 关不掉。
+      // 每次节流检测都向主进程同步最新状态，彻底避免主/渲染两端穿透状态失步锁屏。
       const inside = forcePassthroughOffRef.current || overUi || onPixel;
-      if (inside !== insideModelRef.current) {
-        insideModelRef.current = inside;
-        window.petAPI?.setIgnoreMouseEvents(!inside, true);
-      }
+      insideModelRef.current = inside;
+      window.petAPI?.setIgnoreMouseEvents(!inside, true);
     };
     const scheduleHitTest = () => {
       if (hitRaf != null || hitTimer != null) return;
@@ -1160,7 +1161,10 @@ export const CharacterHost = forwardRef<CharacterHostHandle, Props>(function Cha
         modelPosRef.current = initialPos;
         setModelPos(initialPos);
 
-        const url = toPetUrl(character.modelPath, 'live2d', roots.live2d);
+        const useBuiltinRoot = character.source === 'builtin' && !!roots.live2dBuiltin;
+        const url = useBuiltinRoot
+          ? toPetUrl(character.modelPath, 'live2d-builtin', roots.live2dBuiltin!)
+          : toPetUrl(character.modelPath, 'live2d', roots.live2d);
         // eslint-disable-next-line no-console
         console.log('[CharacterHost] loading live2d', url);
         const loaded = await loadLive2D(url, app.ticker);
@@ -1319,7 +1323,7 @@ export const CharacterHost = forwardRef<CharacterHostHandle, Props>(function Cha
     // 只在角色 id / 模型路径 / 资源根真正变化时重新加载,
     // 否则父级每次 re-render 传新的 character 对象引用都会触发 model 重载,
     // 导致用户操作(如调整大小、菜单切换)时模型反复 destroy/load → 画面闪烁。
-  }, [character.id, character.modelPath, roots.live2d]);
+  }, [character.id, character.modelPath, character.source, roots.live2d, roots.live2dBuiltin]);
 
   // 避免 "未使用 loadedName" 警告:仅用于加载状态判断
   void loadedName;

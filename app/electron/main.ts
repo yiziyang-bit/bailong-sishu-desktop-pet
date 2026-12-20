@@ -19,6 +19,62 @@ import { CompanionSpeechQueue } from './companion/speech-queue';
 import { CompanionStore } from './companion/store';
 import { appEvents } from './app-events.js';
 import { getPetWindowBounds, clampModelToDisplay, type PetWindowMode } from './pet-window-layout.js';
+import {
+  CUBISM_CORE_FILENAME,
+  CUBISM_CORE_MAX_BYTES,
+  CUBISM_OFFICIAL_DOWNLOAD_URL,
+  extractCubismCoreFromZipBuffer,
+  validateCubismCoreBuffer,
+} from './cubism-core-helper.js';
+import { DEFAULT_LIVE2D_CHARACTER_ID } from '../shared/character.js';
+
+// ---- 主进程 EPIPE 防护 + 全局异常落盘（必须在任何 console.* 调用之前） ----
+process.stdout?.on?.('error', () => {});
+process.stderr?.on?.('error', () => {});
+for (const method of ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const) {
+  const orig = console[method]?.bind(console);
+  if (typeof orig !== 'function') continue;
+  console[method] = (...args: unknown[]) => {
+    try {
+      orig(...args);
+    } catch {
+      // 控制台管道断开（EPIPE）等写入失败静默忽略，防止 Electron 弹错误框
+    }
+  };
+}
+
+const MAIN_ERROR_LOG_MAX_BYTES = 1024 * 1024;
+function appendMainErrorLog(tag: string, err: unknown): void {
+  try {
+    const logDir = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const logFile = path.join(logDir, 'main-error.log');
+    try {
+      if (fs.existsSync(logFile) && fs.statSync(logFile).size > MAIN_ERROR_LOG_MAX_BYTES) {
+        fs.renameSync(logFile, `${logFile}.old`);
+      }
+    } catch {
+      // ignore rotation error
+    }
+    const detail =
+      err instanceof Error
+        ? err.stack || `${err.name}: ${err.message}`
+        : typeof err === 'string'
+          ? err
+          : JSON.stringify(err);
+    const line = `[${new Date().toISOString()}] [${tag}] ${detail}\n`;
+    fs.appendFileSync(logFile, line, 'utf8');
+  } catch {
+    // 兜底：写日志失败不再抛异常
+  }
+}
+
+process.on('uncaughtException', (err) => {
+  appendMainErrorLog('uncaughtException', err);
+});
+process.on('unhandledRejection', (reason) => {
+  appendMainErrorLog('unhandledRejection', reason);
+});
 // 开发态的透明桌宠需要关闭 webSecurity 以加载 pet:// 纹理；隐藏 Electron 的重复警告，
 // 不改变生产环境行为，也不放宽应用自己的 IPC/导航白名单。
 if (!app.isPackaged) process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true';
@@ -61,7 +117,7 @@ const __dirname = path.dirname(__filename);
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const DIST = path.join(__dirname, '..', 'dist');
 const APP_ENTRY = VITE_DEV_SERVER_URL ?? 'pet://app/index.html';
-const CUBISM_CORE = 'live2dcubismcore.min.js';
+const CUBISM_CORE = CUBISM_CORE_FILENAME;
 
 app.setName('BailongSishuDesktopPet');
 
@@ -110,7 +166,7 @@ if (!gotSingleInstanceLock) {
         mainWindow.webContents.reloadIgnoringCache();
       }
       showWindow();
-      mainWindow.focus();
+      if (PREVIEW_MODE) mainWindow.focus();
     }
   });
 }
@@ -140,6 +196,8 @@ let fittingPetWindow = false;
 /** 模型腰线在窗口内的 Y(CSS 像素);用于 clamp 下方时不让腰线沉到屏幕底以下 */
 let currentAnchorY = 360; // 默认 0.6 * 600
 let interactiveBounds: { left: number; top: number; width: number; height: number } | null = null;
+let lastInInteractiveBounds: boolean | null = null;
+let crashTimestamps: number[] = [];
 
 function resolveRuntimeIconPath(kind: 'window' | 'tray'): string | null {
   const appRoot = path.resolve(__dirname, '..');
@@ -157,9 +215,9 @@ function resolveRuntimeIconPath(kind: 'window' | 'tray'): string | null {
 function createWindow(): void {
   // 此时 app 已 ready,可以安全调 screen 模块
   const { bounds } = screen.getPrimaryDisplay();
-  // 基于完整屏幕 bounds 算窗口尺寸,允许缩小后的模型贴近任务栏区域。
+  // 基于完整屏幕 bounds 算窗口尺寸,高度减 1 像素避免被 Windows 误判为全屏独占应用。
   currentW = PREVIEW_MODE ? 420 : Math.floor(bounds.width * WINDOW_FRAC);
-  currentH = PREVIEW_MODE ? 720 : Math.floor(bounds.height * WINDOW_FRAC);
+  currentH = PREVIEW_MODE ? 720 : Math.max(1, Math.floor(bounds.height * WINDOW_FRAC) - 1);
   const winW = currentW;
   const winH = currentH;
   // 初始位置:主屏中央
@@ -187,6 +245,7 @@ function createWindow(): void {
     resizable: PREVIEW_MODE,
     skipTaskbar: !PREVIEW_MODE, // 桌宠常驻托盘,不占任务栏。预览窗口显示在任务栏
     alwaysOnTop: !PREVIEW_MODE,
+    focusable: PREVIEW_MODE,
     hasShadow: PREVIEW_MODE,
     show: true,
     webPreferences: {
@@ -219,6 +278,38 @@ function createWindow(): void {
   });
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
     console.error('[main] render-process-gone', details);
+    if (details.reason === 'clean-exit') return;
+    appendMainErrorLog('render-process-gone', JSON.stringify(details));
+    // 先清理交互矩形并立即恢复穿透，避免崩溃后看不见的区域持续拦截点击
+    interactiveBounds = null;
+    lastInInteractiveBounds = false;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setIgnoreMouseEvents(true, { forward: true });
+    }
+    const now = Date.now();
+    crashTimestamps = crashTimestamps.filter((ts) => now - ts < 60_000);
+    crashTimestamps.push(now);
+    if (crashTimestamps.length > 3) {
+      appendMainErrorLog('render-process-gone', '60s 内崩溃超过 3 次，停止自动重载并保持穿透');
+      return;
+    }
+    const win = mainWindow;
+    setTimeout(() => {
+      if (win && !win.isDestroyed()) {
+        try {
+          win.webContents.reload();
+        } catch (err) {
+          appendMainErrorLog('render-reload-failed', err);
+        }
+      }
+    }, 1000);
+  });
+
+  mainWindow.on('blur', () => {
+    if (!PREVIEW_MODE && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setFocusable(false);
+      mainWindow.setSkipTaskbar(true);
+    }
   });
 
   // 任何 target="_blank" / window.open / 渲染端 a 标签默认动作 → 走系统浏览器,
@@ -257,6 +348,7 @@ function createWindow(): void {
   // 失焦 / 最小化时不发送,进一步省 CPU
   let lastCursorX = Number.NaN;
   let lastCursorY = Number.NaN;
+  lastInInteractiveBounds = null;
   let cursorTimer: NodeJS.Timeout | null = setInterval(() => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return;
     if (!mainWindow.isVisible()) return;
@@ -264,16 +356,22 @@ function createWindow(): void {
     const [wx, wy] = mainWindow.getPosition();
     const relX = cursor.x - wx;
     const relY = cursor.y - wy;
-    // 鼠标进入模型矩形时先关闭穿透,保证透明 WebGL 画布可以开始拖动;
-    // 离开后的穿透仍由渲染端 hit-test 恢复。
-    if (
-      interactiveBounds &&
-      relX >= interactiveBounds.left &&
-      relX <= interactiveBounds.left + interactiveBounds.width &&
-      relY >= interactiveBounds.top &&
-      relY <= interactiveBounds.top + interactiveBounds.height
-    ) {
-      mainWindow.setIgnoreMouseEvents(false, { forward: true });
+    // 双向判定交互矩形：进入时关闭穿透以响应拖动，离开时自动恢复穿透，根治锁屏 Bug。
+    if (interactiveBounds) {
+      const inBounds =
+        relX >= interactiveBounds.left &&
+        relX <= interactiveBounds.left + interactiveBounds.width &&
+        relY >= interactiveBounds.top &&
+        relY <= interactiveBounds.top + interactiveBounds.height;
+      if (inBounds && lastInInteractiveBounds !== true) {
+        mainWindow.setIgnoreMouseEvents(false, { forward: true });
+        lastInInteractiveBounds = true;
+      } else if (!inBounds && lastInInteractiveBounds === true) {
+        mainWindow.setIgnoreMouseEvents(true, { forward: true });
+        lastInInteractiveBounds = false;
+      } else if (lastInInteractiveBounds === null) {
+        lastInInteractiveBounds = inBounds;
+      }
     }
     if (relX === lastCursorX && relY === lastCursorY) return;
     lastCursorX = relX;
@@ -301,8 +399,12 @@ function createWindow(): void {
 /** 显示 / 隐藏桌宠主窗口 — 托盘菜单 + IPC 都用这套 */
 function showWindow(): void {
   if (!mainWindow) return;
-  mainWindow.show();
-  mainWindow.focus();
+  if (PREVIEW_MODE) {
+    mainWindow.show();
+    mainWindow.focus();
+  } else {
+    mainWindow.showInactive();
+  }
   windowVisible = true;
   rebuildTrayMenu();
 }
@@ -499,8 +601,15 @@ async function getCharactersForMenu(): Promise<{
   const cfg = loadConfig();
   // 合并 Hatch-Pet + Live2D,托盘菜单一齐展示;sprite 仍未启用。
   const list = [
+    ...scan.live2d.map((c) => ({
+      id: c.id,
+      name: c.name,
+      displayName:
+        c.id === DEFAULT_LIVE2D_CHARACTER_ID && c.source === 'builtin'
+          ? '白龙司书（Live2D 内置）'
+          : c.name,
+    })),
     ...scan.hatchPet.map((c) => ({ id: c.id, name: c.name, displayName: c.name })),
-    ...scan.live2d.map((c) => ({ id: c.id, name: c.name, displayName: c.name })),
   ];
   const configured =
     cfg.defaultCharacterId && list.some((c) => c.id === cfg.defaultCharacterId)
@@ -525,7 +634,7 @@ async function rebuildTrayMenu(): Promise<void> {
   }));
 
   characterItems.unshift({
-    label: (activeId === null ? '● ' : '  ') + '内置白龙司书',
+    label: (activeId === null ? '● ' : '  ') + '内置白龙司书（3D 视差）',
     click: () => {
       mainWindow?.webContents.send('tray:switch-character', null);
       showWindow();
@@ -791,6 +900,71 @@ ipcMain.handle('live2d:open-directory', async () => {
   const dir = live2dUserDirectory();
   await fs.promises.mkdir(dir, { recursive: true });
   await shell.openPath(dir);
+});
+
+ipcMain.handle('live2d:get-cubism-status', () => {
+  const live2dDir = live2dUserDirectory();
+  const corePath = path.join(live2dDir, CUBISM_CORE);
+  return {
+    installed: fs.existsSync(corePath),
+    corePath,
+    live2dDir,
+    downloadUrl: CUBISM_OFFICIAL_DOWNLOAD_URL,
+  };
+});
+
+ipcMain.handle('live2d:open-cubism-download', async () => {
+  await shell.openExternal(CUBISM_OFFICIAL_DOWNLOAD_URL);
+});
+
+ipcMain.handle('live2d:import-cubism-core', async () => {
+  const picked = await dialog.showOpenDialog({
+    title: '选择官方 live2dcubismcore.min.js 或 Cubism SDK for Web ZIP',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Cubism Core / SDK ZIP', extensions: ['js', 'zip'] },
+    ],
+  });
+  const source = picked.filePaths[0];
+  if (picked.canceled || !source) return { ok: false, canceled: true };
+
+  try {
+    const stat = await fs.promises.stat(source);
+    if (!stat.isFile()) return { ok: false, error: '所选路径不是有效文件。' };
+    const ext = path.extname(source).toLowerCase();
+    let coreBuf: Buffer | null = null;
+    if (ext === '.js') {
+      if (stat.size > CUBISM_CORE_MAX_BYTES) {
+        return { ok: false, error: '所选 JS 文件体积超过 10 MB，请确认是 live2dcubismcore.min.js。' };
+      }
+      const raw = await fs.promises.readFile(source);
+      if (!validateCubismCoreBuffer(raw)) {
+        return { ok: false, error: '所选 JS 文件不包含有效的 Live2DCubismCore 运行时。' };
+      }
+      coreBuf = raw;
+    } else if (ext === '.zip') {
+      if (stat.size > 256 * 1024 * 1024) {
+        return { ok: false, error: 'ZIP 文件超过 256 MB，请确认是官方 Cubism SDK for Web 压缩包。' };
+      }
+      const zipBuf = await fs.promises.readFile(source);
+      coreBuf = extractCubismCoreFromZipBuffer(zipBuf);
+      if (!coreBuf) {
+        return { ok: false, error: 'ZIP 内未找到有效的 live2dcubismcore.min.js，请确认压缩包来源。' };
+      }
+    } else {
+      return { ok: false, error: '仅支持 .js 或 .zip 文件。' };
+    }
+
+    const dir = live2dUserDirectory();
+    await fs.promises.mkdir(dir, { recursive: true });
+    const corePath = path.join(dir, CUBISM_CORE);
+    const tmpPath = `${corePath}.tmp.${process.pid}.${Date.now()}`;
+    await fs.promises.writeFile(tmpPath, coreBuf);
+    await fs.promises.rename(tmpPath, corePath);
+    return { ok: true, corePath };
+  } catch (err) {
+    return { ok: false, error: `导入失败：${(err as Error).message}` };
+  }
 });
 
 ipcMain.handle('live2d:pick-and-import', async () => {
@@ -1332,6 +1506,12 @@ ipcMain.handle('window:setAnchorY', (_e, y: number) => {
 ipcMain.handle('window:setInteractiveBounds', (_e, bounds: unknown) => {
   if (!bounds || typeof bounds !== 'object') {
     interactiveBounds = null;
+    if (lastInInteractiveBounds === true) {
+      lastInInteractiveBounds = false;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setIgnoreMouseEvents(true, { forward: true });
+      }
+    }
     return;
   }
   const b = bounds as Record<string, unknown>;
@@ -1345,6 +1525,14 @@ ipcMain.handle('window:setInteractiveBounds', (_e, bounds: unknown) => {
   }
 });
 
+// 仅在输入框 / 可编辑控件需要键盘输入时临时开启 focusable 并聚焦
+ipcMain.handle('window:wantFocus', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.setFocusable(true);
+  if (!PREVIEW_MODE) mainWindow.setSkipTaskbar(true);
+  mainWindow.focus();
+});
+
 // IPC: 渲染端要求 BrowserWindow 至少能容纳给定 client 大小(用于 popup 拖大时同步扩窗)
 //   只增不减;clamp 到屏幕 workArea 90%
 ipcMain.handle('window:ensureSize', (_e, clientW: number, clientH: number) => {
@@ -1352,7 +1540,7 @@ ipcMain.handle('window:ensureSize', (_e, clientW: number, clientH: number) => {
   if (typeof clientW !== 'number' || typeof clientH !== 'number') return;
   const { bounds } = screen.getPrimaryDisplay();
   const maxW = Math.floor(bounds.width);
-  const maxH = Math.floor(bounds.height);
+  const maxH = Math.max(1, Math.floor(bounds.height) - 1);
   const wantW = Math.min(maxW, Math.max(currentW, Math.round(clientW)));
   const wantH = Math.min(maxH, Math.max(currentH, Math.round(clientH)));
   if (wantW === currentW && wantH === currentH) return;
@@ -1607,6 +1795,9 @@ function registerPetProtocol(): void {
         fullPath = path.join(baseDir, CUBISM_CORE);
       } else if (host === 'live2d') {
         baseDir = roots.live2d;
+        fullPath = path.join(baseDir, relPath);
+      } else if (host === 'live2d-builtin') {
+        baseDir = roots.live2dBuiltin;
         fullPath = path.join(baseDir, relPath);
       } else if (host === 'sprite') {
         baseDir = roots.sprite;

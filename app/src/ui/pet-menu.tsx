@@ -7,7 +7,12 @@ import {
   getVoskState,
   type VoskState,
 } from '../render/vosk-shared';
-import type { Live2DCharacter, HatchPetCharacter } from '../../shared/character';
+import {
+  BUILTIN_PARALLAX_CHARACTER_ID,
+  DEFAULT_LIVE2D_CHARACTER_ID,
+  type Live2DCharacter,
+  type HatchPetCharacter,
+} from '../../shared/character';
 import { normalizeSpeechSettings, type LocalVoice, type SpeechSettings, type SpeechState } from '../../shared/speech';
 
 /** 角色菜单 / 设置 / Persona 编辑 共用的 character 类型。
@@ -65,6 +70,9 @@ interface Props {
 type Panel = 'root' | 'characters' | 'size' | 'ai' | 'settings';
 
 function characterCategory(c: MenuCharacter): string {
+  if (c.type === 'live2d' && c.id === DEFAULT_LIVE2D_CHARACTER_ID && c.source === 'builtin') {
+    return '内置角色';
+  }
   const direct = c.category?.trim();
   if (direct) return direct;
 
@@ -96,6 +104,8 @@ function groupedCharacters(characters: MenuCharacter[]): Array<{
       items: items.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh')),
     }))
     .sort((a, b) => {
+      if (a.category === '内置角色') return -1;
+      if (b.category === '内置角色') return 1;
       if (a.category === '通用') return -1;
       if (b.category === '通用') return 1;
       return a.category.localeCompare(b.category, 'zh');
@@ -337,9 +347,18 @@ export function PetMenu({
     if (!byDragon) return;
     const menu = rootRef.current;
     if (!menu) return;
+    let rafId = 0;
+    let lastKey = '';
     const place = () => {
-      const model = document.querySelector('.fallback-dragon')?.getBoundingClientRect();
-      if (!model) return;
+      const targetEl =
+        document.querySelector('.fallback-dragon') ??
+        document.querySelector('.character-host') ??
+        document.querySelector('.hatch-pet-host');
+      const model = targetEl?.getBoundingClientRect();
+      if (!model || !model.width) return;
+      const key = `${Math.round(model.left)},${Math.round(model.top)},${Math.round(model.width)},${Math.round(model.height)},${window.innerWidth}x${window.innerHeight}`;
+      if (key === lastKey) return;
+      lastKey = key;
       const margin = 8;
       const gap = 10;
       const width = menu.offsetWidth;
@@ -353,10 +372,16 @@ export function PetMenu({
       menu.style.left = `${Math.max(margin, Math.min(maxX, x))}px`;
       menu.style.top = `${Math.max(margin, Math.min(window.innerHeight - height - margin, y))}px`;
     };
+    const tick = () => {
+      place();
+      rafId = window.requestAnimationFrame(tick);
+    };
     place();
+    rafId = window.requestAnimationFrame(tick);
     window.addEventListener('resize', place);
     window.addEventListener('pet:fallback-position', place);
     return () => {
+      window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', place);
       window.removeEventListener('pet:fallback-position', place);
       menu.style.removeProperty('left');
@@ -379,6 +404,7 @@ export function PetMenu({
   // 用 data-pet-menu-panel 属性识别这些 portal 出去的 panel,把它们也算"菜单内部"。
   useEffect(() => {
     if (!open) return;
+    let pendingModelDown: { x: number; y: number } | null = null;
     const onDown = (e: MouseEvent) => {
       // 右击桌宠会触发 contextmenu；先关再开会造成菜单闪动。
       if (e.button !== 0) return;
@@ -386,16 +412,32 @@ export function PetMenu({
       if (!target) return;
       if (rootRef.current && rootRef.current.contains(target)) return;
       if (target.closest('[data-pet-menu-panel]')) return;
+      // 点在角色身上时先记录坐标，等 pointerup 判断是单击（关闭）还是拖动（保持打开并跟随）
+      if (target.closest('.character-host, .fallback-dragon, .hatch-pet-host')) {
+        pendingModelDown = { x: e.screenX, y: e.screenY };
+        return;
+      }
       onClose();
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (!pendingModelDown) return;
+      const dx = Math.abs(e.screenX - pendingModelDown.x);
+      const dy = Math.abs(e.screenY - pendingModelDown.y);
+      pendingModelDown = null;
+      if (Math.hypot(dx, dy) < 6) {
+        onClose();
+      }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     // 用 mousedown 而非 click,避免与右键打开形成竞态
     window.addEventListener('mousedown', onDown);
+    window.addEventListener('pointerup', onPointerUp, true);
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('pointerup', onPointerUp, true);
       window.removeEventListener('keydown', onKey);
     };
   }, [open, onClose]);
@@ -506,7 +548,46 @@ function DraggableCharacterPanel({
   const { panelRef, panelStyle, titleProps } = useDraggablePanel();
   const groups = groupedCharacters(characters);
   const [importing, setImporting] = useState(false);
+  const [importingCore, setImportingCore] = useState(false);
+  const [cubismInstalled, setCubismInstalled] = useState<boolean | null>(null);
   const [live2DMessage, setLive2DMessage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.petAPI?.getCubismCoreStatus?.()
+      .then((status) => {
+        if (!cancelled) setCubismInstalled(!!status?.installed);
+      })
+      .catch(() => {
+        if (!cancelled) setCubismInstalled(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const importCubismCore = async () => {
+    setImportingCore(true);
+    setLive2DMessage('');
+    try {
+      const result = await window.petAPI.importCubismCore();
+      if (result.ok) {
+        setCubismInstalled(true);
+        window.dispatchEvent(new CustomEvent('pet:characters-changed'));
+        await window.petAPI.trayRefresh();
+        setLive2DMessage('已导入官方 Cubism Core，正在启用白龙司书 Live2D…');
+        const hasBuiltinLive2D = characters.some((c) => c.id === DEFAULT_LIVE2D_CHARACTER_ID);
+        if (hasBuiltinLive2D) {
+          onPick(DEFAULT_LIVE2D_CHARACTER_ID);
+          onClose();
+        }
+      } else if (!result.canceled && result.error) {
+        setLive2DMessage(result.error);
+      }
+    } catch (error) {
+      setLive2DMessage(String(error));
+    } finally {
+      setImportingCore(false);
+    }
+  };
 
   const importLive2D = async () => {
     setImporting(true);
@@ -542,22 +623,49 @@ function DraggableCharacterPanel({
           type="button"
           className={'char-item' + (activeId === undefined ? ' active' : '')}
           onClick={() => {
-            onPick(null);
+            onPick(BUILTIN_PARALLAX_CHARACTER_ID);
             onClose();
           }}
         >
-          内置白龙司书
+          内置白龙司书（3D 视差）
         </button>
       </div>
       <CollapsibleCharacterGroups
         groups={groups}
         isActive={(c) => c.id === activeId}
-        labelFor={(c) => c.name}
+        labelFor={(c) =>
+          c.type === 'live2d' && c.id === DEFAULT_LIVE2D_CHARACTER_ID && c.source === 'builtin'
+            ? '白龙司书（Live2D 内置）'
+            : c.name
+        }
         onPick={(c) => {
           onPick(c.id);
           onClose();
         }}
       />
+      <p className="settings-row-desc" role="status" style={{ marginTop: 8 }}>
+        Cubism Core 运行时：{' '}
+        <b style={{ color: cubismInstalled ? '#0f9d58' : '#d97706' }}>
+          {cubismInstalled === null ? '检测中…' : cubismInstalled ? '✓ 已就绪（可直接启用 Live2D）' : '未安装（当前自动使用 3D 视差回退）'}
+        </b>
+      </p>
+      <div className="hatch-pet-toolbar">
+        <button
+          className="ai-skill-add-btn"
+          type="button"
+          onClick={() => void window.petAPI.openCubismCoreDownload().catch((error) => setLive2DMessage(String(error)))}
+        >
+          下载官方 SDK
+        </button>
+        <button
+          className="ai-skill-add-btn"
+          type="button"
+          disabled={importingCore}
+          onClick={() => void importCubismCore()}
+        >
+          {importingCore ? '正在导入…' : '导入 Cubism Core (.js / .zip)'}
+        </button>
+      </div>
       <div className="hatch-pet-toolbar">
         <button className="ai-skill-add-btn" type="button" disabled={importing} onClick={() => void importLive2D()}>
           {importing ? '正在导入…' : '导入 Live2D'}
@@ -570,7 +678,9 @@ function DraggableCharacterPanel({
           打开资源目录
         </button>
       </div>
-      <p className="settings-row-desc">使用 Live2D 前，请把官方 SDK 的 <code>live2dcubismcore.min.js</code> 放入资源目录。</p>
+      <p className="settings-row-desc">
+        已内置白龙司书 v7 Live2D 模型；因官方许可限制，请从官网免费下载 Cubism SDK for Web，并直接导入其中的 <code>live2dcubismcore.min.js</code> 或整个 <code>.zip</code>。
+      </p>
       {live2DMessage && <p className="settings-row-desc" role="status">{live2DMessage}</p>}
     </div>,
     document.body,
@@ -3219,12 +3329,15 @@ function SettingsPanel({
             disabled={!loaded}
             onChange={(e) => updateDefaultCharacter(e.target.value)}
           >
-            <option value="">内置白龙司书</option>
+            <option value="">默认（优先 Live2D 白龙司书）</option>
+            <option value={BUILTIN_PARALLAX_CHARACTER_ID}>内置白龙司书（3D 视差）</option>
             {groupedCharacters(allCharacters).map((group) => (
               <optgroup key={group.category} label={group.category}>
                 {group.items.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {c.type === 'live2d' && c.id === DEFAULT_LIVE2D_CHARACTER_ID && c.source === 'builtin'
+                      ? '白龙司书（Live2D 内置）'
+                      : c.name}
                   </option>
                 ))}
               </optgroup>
@@ -4124,16 +4237,24 @@ function SettingsPanel({
         <div className="settings-section">
           <div className="settings-section-title">关于与致谢</div>
           <div className="settings-row-desc" style={{ lineHeight: 1.6 }}>
-            <div><b>白龙司书桌宠</b> v0.1.2</div>
-            <div>角色立绘根据用户提供的白龙司书设定图绘制。</div>
+            <div><b>白龙司书桌宠</b> v0.2.0</div>
+            <div>内置白龙司书 v7 Live2D 模型（8 表情 / 4 动作 / 9 组物理）与 3D 视差自动回退。</div>
+            <div>角色立绘与模型基于原创设定制作；Live2D Cubism Core 遵循 Live2D 官方许可，由用户自行导入。</div>
             <div>项目衍生自小龙娘桌宠公开版与 Desktop-pet，代码采用 MIT 许可证。</div>
-            <div style={{ marginTop: 8 }}>
+            <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="mini-btn"
                 onClick={() => void window.petAPI?.openUserGuide?.()}
               >
                 📖 打开使用说明与功能介绍
+              </button>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => void window.petAPI?.openExternal?.('https://github.com/yiziyang-bit/bailong-sishu-desktop-pet')}
+              >
+                🌐 GitHub 开源仓库
               </button>
             </div>
           </div>

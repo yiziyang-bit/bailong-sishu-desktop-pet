@@ -14,6 +14,8 @@ app/.env.local
 # Optional local resources.
 app/live2d/*
 !app/live2d/.gitkeep
+!app/live2d/BaiLongSiShu/
+**/live2dcubismcore.min.js
 app/hatch-pet/
 app/VOSK/
 app/notify/

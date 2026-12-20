@@ -254,6 +254,8 @@ const api = {
   /** 报告模型容器矩形,让透明窗口在模型区域优先接收鼠标 */
   setInteractiveBounds: (bounds: { left: number; top: number; width: number; height: number } | null) =>
     ipcRenderer.invoke('window:setInteractiveBounds', bounds) as Promise<void>,
+  /** 请求主进程临时启用窗口焦点（仅输入框/编辑控件需要键盘输入时调用） */
+  wantFocus: () => ipcRenderer.invoke('window:wantFocus') as Promise<void>,
   /** 设置鼠标穿透。透明区域 ignore=true 让事件穿透到下层窗口。 */
   setIgnoreMouseEvents: (ignore: boolean, forward: boolean) =>
     ipcRenderer.invoke('window:setIgnoreMouseEvents', ignore, forward) as Promise<void>,
@@ -461,6 +463,19 @@ const api = {
     ipcRenderer.invoke('live2d:pick-and-import') as Promise<{ ok: true } | { ok: false; error?: string }>,
   openLive2DDirectory: () =>
     ipcRenderer.invoke('live2d:open-directory') as Promise<void>,
+  getCubismCoreStatus: () =>
+    ipcRenderer.invoke('live2d:get-cubism-status') as Promise<{
+      installed: boolean;
+      corePath: string;
+      live2dDir: string;
+      downloadUrl: string;
+    }>,
+  importCubismCore: () =>
+    ipcRenderer.invoke('live2d:import-cubism-core') as Promise<
+      { ok: true; corePath: string } | { ok: false; canceled?: boolean; error?: string }
+    >,
+  openCubismCoreDownload: () =>
+    ipcRenderer.invoke('live2d:open-cubism-download') as Promise<void>,
   /** 订阅托盘菜单的指令(切换角色 / 打开对话 / 打开设置) */
   onTraySwitchCharacter: (cb: (id: string | null) => void) => {
     const h = (_e: unknown, id: string | null) => cb(id);
@@ -626,6 +641,25 @@ try {
 } catch (e) {
   // eslint-disable-next-line no-console
   console.error('[preload] expose failed:', e);
+}
+
+// 仅在用户点击或聚焦可输入元素时申请窗口焦点，避免平时点击桌宠抢走前台焦点
+// tsconfig.node.json 未包含 DOM lib，使用最小局部类型声明访问浏览器事件接口
+type PreloadElementLike = { closest?: (selector: string) => unknown };
+type PreloadEventLike = { target?: PreloadElementLike | null };
+type PreloadWindowLike = {
+  addEventListener: (type: string, listener: (e: PreloadEventLike) => void, capture?: boolean) => void;
+};
+const preloadWindow = (globalThis as { window?: PreloadWindowLike }).window;
+if (preloadWindow) {
+  const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"], [contenteditable=""]';
+  const requestFocusForInput = (target: PreloadElementLike | null | undefined): void => {
+    if (target && typeof target.closest === 'function' && target.closest(EDITABLE_SELECTOR)) {
+      void ipcRenderer.invoke('window:wantFocus').catch(() => {});
+    }
+  };
+  preloadWindow.addEventListener('pointerdown', (e) => requestFocusForInput(e.target), true);
+  preloadWindow.addEventListener('focusin', (e) => requestFocusForInput(e.target), true);
 }
 
 export type PetAPI = typeof api;

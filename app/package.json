@@ -1,8 +1,8 @@
 {
   "name": "bailong-sishu-desktop-pet",
   "productName": "白龙司书桌宠",
-  "version": "0.1.2",
-  "description": "可离线互动的白龙司书 Windows 桌宠",
+  "version": "0.2.0",
+  "description": "内置 Live2D 白龙司书与 3D 视差回退的开源 Windows 桌面宠物",
   "author": "Xiaolongniang Desktop Pet Contributors",
   "license": "MIT",
   "homepage": "https://github.com/yiziyang-bit/bailong-sishu-desktop-pet#readme",

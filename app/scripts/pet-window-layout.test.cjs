@@ -104,3 +104,12 @@ test('clampModelToDisplay preserves partial edge positions with enough visible a
   assert.equal(oversized.x, 0);
   assert.equal(oversized.y, 0);
 });
+
+test('full window mode leaves a 1px vertical margin to avoid Windows fullscreen misclassification', () => {
+  const model = { x: 400, y: 200, width: 400, height: 600 };
+  const full = getPetWindowBounds(model, display, 'full');
+  assert.equal(full.x, display.x);
+  assert.equal(full.y, display.y);
+  assert.equal(full.width, display.width);
+  assert.equal(full.height, display.height - 1);
+});

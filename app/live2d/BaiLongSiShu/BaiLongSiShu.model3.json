@@ -1,0 +1,99 @@
+{
+	"Version": 3,
+	"FileReferences": {
+		"Moc": "BaiLongSiShu.moc3",
+		"Textures": [
+			"BaiLongSiShu.2048/texture_00.png"
+		],
+		"Physics": "BaiLongSiShu.physics3.json",
+		"DisplayInfo": "BaiLongSiShu.cdi3.json",
+		"Expressions": [
+			{
+				"Name": "Happy",
+				"File": "expressions/Happy.exp3.json"
+			},
+			{
+				"Name": "Angry",
+				"File": "expressions/Angry.exp3.json"
+			},
+			{
+				"Name": "Surprised",
+				"File": "expressions/Surprised.exp3.json"
+			},
+			{
+				"Name": "Shy",
+				"File": "expressions/Shy.exp3.json"
+			},
+			{
+				"Name": "Sad",
+				"File": "expressions/Sad.exp3.json"
+			},
+			{
+				"Name": "Confused",
+				"File": "expressions/Confused.exp3.json"
+			},
+			{
+				"Name": "Proud",
+				"File": "expressions/Proud.exp3.json"
+			},
+			{
+				"Name": "Sorrow",
+				"File": "expressions/Sorrow.exp3.json"
+			}
+		],
+		"Motions": {
+			"Idle": [
+				{
+					"File": "motions/idle.motion3.json",
+					"FadeInTime": 1,
+					"FadeOutTime": 1
+				}
+			],
+			"TapBody": [
+				{
+					"File": "motions/tap_body.motion3.json"
+				},
+				{
+					"File": "motions/greet.motion3.json"
+				}
+			],
+			"TapHead": [
+				{
+					"File": "motions/tap_head.motion3.json"
+				}
+			],
+			"Greet": [
+				{
+					"File": "motions/greet.motion3.json"
+				}
+			]
+		}
+	},
+	"Groups": [
+		{
+			"Target": "Parameter",
+			"Name": "EyeBlink",
+			"Ids": [
+				"ParamEyeLOpen",
+				"ParamEyeROpen"
+			]
+		},
+		{
+			"Target": "Parameter",
+			"Name": "LipSync",
+			"Ids": [
+				"ParamMouthOpenY"
+			]
+		}
+	],
+	"HitAreas": [
+		{
+			"Id": "ArtMesh_10_face_base",
+			"Name": "Head"
+		},
+		{
+			"Id": "ArtMesh_06_dress_torso",
+			"Name": "Body"
+		}
+	]
+}

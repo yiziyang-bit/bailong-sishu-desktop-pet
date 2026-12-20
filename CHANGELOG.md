@@ -1,5 +1,24 @@
 # 更新日志 (Changelog)
 
+## 白龙司书 v0.2.0（2026-12-20）
+
+### ✨ Live2D 开源正式版与合规内置
+- **内置白龙司书 v7 Live2D 模型**：直接随源码与安装包附带白龙司书 v7 正式模型（`app/live2d/BaiLongSiShu/`：39 个参数、9 组物理、8 种表情、4 组动作、8871 顶点及共用弯曲变形器链），并在 `emotion-map.ts` 中补齐专属人设与情绪表情动作映射。
+- **双根资产扫描与 `pet://live2d-builtin/` 协议**：内置模型与用户自定义模型双根独立扫描、按 ID 去重（用户同名模型优先覆盖内置），内置白龙司书置顶展示。
+- **官方 Cubism Core 一键合规导入与无缝回退**：严格不随仓库/安装包分发专有闭源库 `live2dcubismcore.min.js`；在角色面板新增实时状态检测、「下载官方 SDK」按钮与支持直接导入 `.js` 或官方 `.zip` 的一键导入器（纯 Node + `node:zlib` 解压与路径穿越校验）。未安装 Cubism Core 时自动零报错回退内置 3D 视差版，并附 `app/scripts/setup-cubism-core.ps1` 辅助脚本。
+
+### 🐛 合入 4 项 Live2D 桌面体验关键修复
+- **根治 Live2D 模式鼠标穿透锁屏 Bug**：主进程 `cursorTimer` 改为进入/离开交互矩形双向切换，渲染端在 `gl.readPixels` 前同步调用 `app.render()` 并周期性同步穿透状态，彻底消除主/渲染失步导致的整屏拦截。
+- **修复点击抢焦点与系统全屏误判**：窗口高度减 1 像素（不再触发 Windows `QUNS_BUSY` 全屏误判，保护动态壁纸与桌面停靠栏），默认 `focusable: false` 并在点击/聚焦可输入控件时自动调用 `window:wantFocus` 获取焦点。
+- **右键工具栏贴身摆放与拖动跟随**：Live2D 与 Hatch-Pet 模式下右键工具栏自动贴在角色旁（右侧放不下自动翻到左侧），拖动角色期间全程 rAF 跟随；单击角色关闭、拖动保持打开。
+- **主进程 EPIPE 防护与渲染崩溃自恢复**：顶部安装 stdout/stderr 错误保护与安全 `console.*` 包装；未捕获异常与 Promise 拒绝按 1 MB 轮换落盘至 `logs/main-error.log`；渲染进程意外崩溃时立即清理交互矩形并恢复穿透，1 秒后自动重载（60 秒最多 3 次）。
+
+### 📚 开源规范与工程化
+- 一并开源白龙司书 v7 Live2D 工程源文件 `live2d-source/BaiLongSiShu.cmo3` 及参数说明文档（不打入客户端安装包）。
+- 新增中英双语文档（`README.md` / `README.en.md`）、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`、`SECURITY.md`、Issue 模板与 CI/Release 工作流模板（位于 `docs/github-actions/ci-release.yml`，复制到 `.github/workflows/` 即可启用自动测试与发版，含 `live2dcubismcore.min.js` 合规拦截）。
+
+---
+
 ## 白龙司书 v0.1.2（2026-11-27）
 
 - 调整白龙司书的眨眼过渡，减少半闭眼时瞳孔和睫毛的重影。

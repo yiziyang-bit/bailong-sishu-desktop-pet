@@ -1,0 +1,268 @@
+{
+	"Version": 3,
+	"Parameters": [
+		{
+			"Id": "ParamOpacity",
+			"GroupId": "ParamGroupCustom",
+			"Name": "Opacity"
+		},
+		{
+			"Id": "ParamAngleX",
+			"GroupId": "ParamGroupFace",
+			"Name": "角度 X"
+		},
+		{
+			"Id": "ParamAngleY",
+			"GroupId": "ParamGroupFace",
+			"Name": "角度 Y"
+		},
+		{
+			"Id": "ParamAngleZ",
+			"GroupId": "ParamGroupFace",
+			"Name": "角度 Z"
+		},
+		{
+			"Id": "ParamCheek",
+			"GroupId": "ParamGroupFace",
+			"Name": "脸红"
+		},
+		{
+			"Id": "ParamEyeLOpen",
+			"GroupId": "ParamGroupEyes",
+			"Name": "左眼 开闭"
+		},
+		{
+			"Id": "ParamEyeLSmile",
+			"GroupId": "ParamGroupEyes",
+			"Name": "左眼 微笑"
+		},
+		{
+			"Id": "ParamEyeROpen",
+			"GroupId": "ParamGroupEyes",
+			"Name": "右眼 开闭"
+		},
+		{
+			"Id": "ParamEyeRSmile",
+			"GroupId": "ParamGroupEyes",
+			"Name": "右眼 微笑"
+		},
+		{
+			"Id": "ParamEyeBallX",
+			"GroupId": "ParamGroupEyeballs",
+			"Name": "眼珠 X"
+		},
+		{
+			"Id": "ParamEyeBallY",
+			"GroupId": "ParamGroupEyeballs",
+			"Name": "眼珠 Y"
+		},
+		{
+			"Id": "ParamBrowLY",
+			"GroupId": "ParamGroupBrows",
+			"Name": "左眉 上下"
+		},
+		{
+			"Id": "ParamBrowRY",
+			"GroupId": "ParamGroupBrows",
+			"Name": "右眉 上下"
+		},
+		{
+			"Id": "ParamBrowLAngle",
+			"GroupId": "ParamGroupBrows",
+			"Name": "左眉 角度"
+		},
+		{
+			"Id": "ParamBrowRAngle",
+			"GroupId": "ParamGroupBrows",
+			"Name": "右眉 角度"
+		},
+		{
+			"Id": "ParamBrowLForm",
+			"GroupId": "ParamGroupBrows",
+			"Name": "左眉 变形"
+		},
+		{
+			"Id": "ParamBrowRForm",
+			"GroupId": "ParamGroupBrows",
+			"Name": "右眉 变形"
+		},
+		{
+			"Id": "ParamMouthForm",
+			"GroupId": "ParamGroupMouth",
+			"Name": "嘴 变形"
+		},
+		{
+			"Id": "ParamMouthOpenY",
+			"GroupId": "ParamGroupMouth",
+			"Name": "嘴 开闭"
+		},
+		{
+			"Id": "ParamBodyAngleX",
+			"GroupId": "ParamGroupBody",
+			"Name": "身体 X"
+		},
+		{
+			"Id": "ParamBodyAngleY",
+			"GroupId": "ParamGroupBody",
+			"Name": "身体 Y"
+		},
+		{
+			"Id": "ParamBodyAngleZ",
+			"GroupId": "ParamGroupBody",
+			"Name": "身体 Z"
+		},
+		{
+			"Id": "ParamBreath",
+			"GroupId": "ParamGroupBody",
+			"Name": "呼吸"
+		},
+		{
+			"Id": "ParamArmLA",
+			"GroupId": "ParamGroupArms",
+			"Name": "左臂"
+		},
+		{
+			"Id": "ParamArmRA",
+			"GroupId": "ParamGroupArms",
+			"Name": "右臂"
+		},
+		{
+			"Id": "ParamHairFront",
+			"GroupId": "ParamGroupHair",
+			"Name": "前发 摇动"
+		},
+		{
+			"Id": "ParamHairSide",
+			"GroupId": "ParamGroupHair",
+			"Name": "侧发 摇动"
+		},
+		{
+			"Id": "ParamHairBack",
+			"GroupId": "ParamGroupHair",
+			"Name": "后发 摇动"
+		},
+		{
+			"Id": "ParamAhoge",
+			"GroupId": "ParamGroupHair",
+			"Name": "呆毛 摇动"
+		},
+		{
+			"Id": "ParamTail1",
+			"GroupId": "ParamGroupTail",
+			"Name": "尾巴 1"
+		},
+		{
+			"Id": "ParamTail2",
+			"GroupId": "ParamGroupTail",
+			"Name": "尾巴 2"
+		},
+		{
+			"Id": "ParamTail3",
+			"GroupId": "ParamGroupTail",
+			"Name": "尾巴 3"
+		},
+		{
+			"Id": "ParamTail4",
+			"GroupId": "ParamGroupTail",
+			"Name": "尾巴 4"
+		},
+		{
+			"Id": "ParamEarring",
+			"GroupId": "ParamGroupSway",
+			"Name": "耳坠 摇动"
+		},
+		{
+			"Id": "ParamOrnament",
+			"GroupId": "ParamGroupSway",
+			"Name": "发饰 摇动"
+		},
+		{
+			"Id": "ParamSkirt",
+			"GroupId": "ParamGroupSway",
+			"Name": "裙摆 摇动"
+		},
+		{
+			"Id": "ParamShy",
+			"GroupId": "ParamGroupEffects",
+			"Name": "害羞线"
+		},
+		{
+			"Id": "ParamTear",
+			"GroupId": "ParamGroupEffects",
+			"Name": "泪滴"
+		},
+		{
+			"Id": "ParamSweat",
+			"GroupId": "ParamGroupEffects",
+			"Name": "汗滴"
+		},
+		{
+			"Id": "ParamAnger",
+			"GroupId": "ParamGroupEffects",
+			"Name": "怒符"
+		}
+	],
+	"ParameterGroups": [
+		{
+			"Id": "ParamGroupCustom",
+			"GroupId": "",
+			"Name": "Custom"
+		},
+		{
+			"Id": "ParamGroupFace",
+			"GroupId": "",
+			"Name": "Face"
+		},
+		{
+			"Id": "ParamGroupEyes",
+			"GroupId": "",
+			"Name": "Eye"
+		},
+		{
+			"Id": "ParamGroupEyeballs",
+			"GroupId": "",
+			"Name": "Eyeball"
+		},
+		{
+			"Id": "ParamGroupBrows",
+			"GroupId": "",
+			"Name": "Brow"
+		},
+		{
+			"Id": "ParamGroupMouth",
+			"GroupId": "",
+			"Name": "Mouth"
+		},
+		{
+			"Id": "ParamGroupBody",
+			"GroupId": "",
+			"Name": "Body"
+		},
+		{
+			"Id": "ParamGroupArms",
+			"GroupId": "",
+			"Name": "Arm"
+		},
+		{
+			"Id": "ParamGroupHair",
+			"GroupId": "",
+			"Name": "Hair"
+		},
+		{
+			"Id": "ParamGroupTail",
+			"GroupId": "",
+			"Name": "Tail"
+		},
+		{
+			"Id": "ParamGroupSway",
+			"GroupId": "",
+			"Name": "Sway"
+		},
+		{
+			"Id": "ParamGroupEffects",
+			"GroupId": "",
+			"Name": "Effects"
+		}
+	],
+	"Parts": []
+}

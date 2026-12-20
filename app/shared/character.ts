@@ -5,11 +5,16 @@ export interface Live2DExpressionRef {
   file: string;
 }
 
+export const DEFAULT_LIVE2D_CHARACTER_ID = 'BaiLongSiShu/BaiLongSiShu';
+export const BUILTIN_PARALLAX_CHARACTER_ID = '__builtin_parallax__';
+
 export interface Live2DCharacter {
   id: string;
   name: string;
   category: string;      // live2d 下的一级分类目录,如 '通用' / '火影'
   type: 'live2d';
+  /** 来源:builtin = 随安装包内置的 Live2D 模型;user = 用户目录导入 */
+  source?: 'builtin' | 'user';
   root: string;          // 模型根目录绝对路径
   modelPath: string;     // model3.json 绝对路径
   expressions: string[]; // 显示用:model3 声明 + 文件夹内发现的 exp3
@@ -117,6 +122,7 @@ export interface CharacterIndex {
   // 资源根目录(绝对路径),用于把模型/帧绝对路径换算成 pet:// URL
   roots: {
     live2d: string;
+    live2dBuiltin: string;
     sprite: string;
     /** Hatch-Pet 内置根 — dev=app/hatch-pet,prod=resourcesPath/hatch-pet */
     hatchPet: string;

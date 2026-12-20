@@ -62,7 +62,8 @@ function fitAxis(
 }
 
 export function getPetWindowBounds(model: Rectangle, display: Rectangle, mode: PetWindowMode): Rectangle {
-  if (mode === 'full') return display;
+  // 高度减 1 像素，避免全屏透明置顶窗口在激活时被 Windows 误判为全屏独占程序（QUNS_BUSY）
+  if (mode === 'full') return { ...display, height: Math.max(1, display.height - 1) };
 
   const right = display.x + display.width;
   const bottom = display.y + display.height;

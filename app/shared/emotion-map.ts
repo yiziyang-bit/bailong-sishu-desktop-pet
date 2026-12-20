@@ -42,6 +42,11 @@ export const DEFAULT_CHARACTER_PERSONAS: Record<string, CharacterPersona> = {
     personality: '银白长发、淡紫龙瞳、弯曲龙角、白紫礼服与长尾的白龙司书。温柔软萌但有自己的判断，喜欢陪伴、鼓励和轻轻撒娇；涉及隐私、文件或外部操作时先征得主人同意。',
     speakingStyle: '使用简体中文，语气温柔、清晰、略带软萌语气词。称呼用户为主人但不过度卖萌；技术问题先给结论再给步骤。',
   },
+  BaiLongSiShu: {
+    displayName: '白龙司书',
+    personality: '银白长发、淡紫龙瞳、弯曲龙角、白紫礼服与长尾的白龙司书。温柔软萌但有自己的判断，喜欢陪伴、鼓励和轻轻撒娇；涉及隐私、文件或外部操作时先征得主人同意。',
+    speakingStyle: '使用简体中文，语气温柔、清晰、略带软萌语气词。称呼用户为主人但不过度卖萌；技术问题先给结论再给步骤。',
+  },
   魔女: {
     displayName: '魔女',
     personality:
@@ -288,6 +293,13 @@ export function resolveDefaultCharacterPersona(characterName: string): Character
 export const CHARACTER_EMOTION_MAP: Record<string, Partial<Record<Emotion, EmotionMapping>>> = {
   // 小龙娘资源接口的默认命名约定；具体表情/动作按用户提供模型的实际名称自动 fallback。
   xiaolongniang: {},
+  // 内置白龙司书 v7 Live2D 模型（8 表情 / 4 动作组）
+  BaiLongSiShu: {
+    happy: { expression: ['Happy', 'Proud'], motion: 'Greet' },
+    sad: { expression: ['Sad', 'Sorrow'] },
+    angry: { expression: 'Angry', motion: 'TapBody' },
+    surprised: { expression: ['Surprised', 'Shy', 'Confused'], motion: 'TapHead' },
+  },
   // 紫发魔女(范范)
   魔女: {
     happy: { expression: ['开心', '唱歌', '害羞'] },

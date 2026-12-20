@@ -18,6 +18,8 @@ electron-smoke.cjs
 # Keep the Live2D folder, but do not upload models inside it.
 live2d/*
 !live2d/.gitkeep
+!live2d/BaiLongSiShu/
+**/live2dcubismcore.min.js
 
 # 本地运行数据 / 预览产物 / python 缓存 / 未引用旧资产（磁盘保留，不入库）
 work/

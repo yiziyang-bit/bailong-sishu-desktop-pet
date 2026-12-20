@@ -2,15 +2,16 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app } from 'electron';
-import type {
-  CharacterIndex,
-  HatchPetBehaviorConfig,
-  HatchPetCharacter,
-  Live2DCharacter,
-  SpriteCharacter,
-  SpriteLoopRule,
-  SpriteState,
-  SpriteStateOrComposite,
+import {
+  DEFAULT_LIVE2D_CHARACTER_ID,
+  type CharacterIndex,
+  type HatchPetBehaviorConfig,
+  type HatchPetCharacter,
+  type Live2DCharacter,
+  type SpriteCharacter,
+  type SpriteLoopRule,
+  type SpriteState,
+  type SpriteStateOrComposite,
 } from '../shared/character.js';
 import { mergeHatchPetBehaviorConfig } from '../shared/hatch-pet-behavior.js';
 
@@ -23,6 +24,7 @@ const __dirname = path.dirname(__filename);
  */
 export function resolveAssetRoots(): {
   live2d: string;
+  live2dBuiltin: string;
   sprite: string;
   /** Hatch-Pet 内置根:dev=app/hatch-pet,prod=resourcesPath/hatch-pet。只读,extraResources 打包。 */
   hatchPet: string;
@@ -42,6 +44,7 @@ export function resolveAssetRoots(): {
     const appRoot = path.resolve(__dirname, '..');
     return {
       live2d: path.join(app.getPath('userData'), 'live2d'),
+      live2dBuiltin: path.join(appRoot, 'live2d'),
       sprite: path.join(appRoot, 'live2d'), // 占位,sprite 未启用
       // hatch-pet 内置根:子目录 = 一只桌宠(含 pet.json + spritesheet.webp)。
       // 用户手动从外部 `自制/` 复制进来,扫描器读到就自动出现在角色菜单。
@@ -52,6 +55,7 @@ export function resolveAssetRoots(): {
   }
   return {
     live2d: path.join(app.getPath('userData'), 'live2d'),
+    live2dBuiltin: path.join(process.resourcesPath, 'live2d'),
     sprite: path.join(process.resourcesPath, 'live2d'),
     hatchPet: path.join(process.resourcesPath, 'hatch-pet'),
     hatchPetUser: userHatchPet,
@@ -67,7 +71,11 @@ export function resolveAssetRoots(): {
  */
 const LIVE2D_IGNORE_NAMES = new Set<string>(['黑灰日常', 'K571']);
 
-export async function scanLive2D(root: string, errors: string[]): Promise<Live2DCharacter[]> {
+export async function scanLive2D(
+  root: string,
+  errors: string[],
+  source: 'builtin' | 'user' = 'user',
+): Promise<Live2DCharacter[]> {
   const out: Live2DCharacter[] = [];
   if (!(await exists(root))) {
     return out;
@@ -133,6 +141,7 @@ export async function scanLive2D(root: string, errors: string[]): Promise<Live2D
         name: baseName || folderName,
         category,
         type: 'live2d',
+        source,
         root: modelDir,
         modelPath: file,
         expressions: finalExpressions,
@@ -447,11 +456,22 @@ export async function scanAll(): Promise<CharacterIndex> {
   const errors: string[] = [];
   const roots = resolveAssetRoots();
   // sprite 自制模型暂时不上线;Hatch-Pet 扫两个根:builtin + user
-  const [live2d, hatchPetBuiltin, hatchPetUser] = await Promise.all([
-    scanLive2D(roots.live2d, errors),
+  const [live2dBuiltin, live2dUser, hatchPetBuiltin, hatchPetUser] = await Promise.all([
+    scanLive2D(roots.live2dBuiltin, errors, 'builtin'),
+    scanLive2D(roots.live2d, errors, 'user'),
     scanHatchPet(roots.hatchPet, 'builtin', errors),
     scanHatchPet(roots.hatchPetUser, 'user', errors),
   ]);
+  // 按 id 合并去重：user 覆盖同 id 的 builtin，且内置白龙司书排在最前
+  const live2dById = new Map<string, Live2DCharacter>();
+  for (const item of live2dBuiltin) live2dById.set(item.id, item);
+  for (const item of live2dUser) live2dById.set(item.id, item);
+  const live2d = Array.from(live2dById.values()).sort((a, b) => {
+    const aIsDefault = a.id === DEFAULT_LIVE2D_CHARACTER_ID;
+    const bIsDefault = b.id === DEFAULT_LIVE2D_CHARACTER_ID;
+    if (aIsDefault !== bIsDefault) return aIsDefault ? -1 : 1;
+    return a.name.localeCompare(b.name, 'zh');
+  });
   // user 角色在前(用户最近导入的更可能想用),builtin 在后
   const hatchPet = [...hatchPetUser, ...hatchPetBuiltin];
   const sprite: SpriteCharacter[] = [];

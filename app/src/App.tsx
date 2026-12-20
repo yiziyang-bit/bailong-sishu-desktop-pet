@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
-import type { CharacterIndex, Live2DCharacter, HatchPetCharacter } from '../shared/character';
+import {
+  BUILTIN_PARALLAX_CHARACTER_ID,
+  DEFAULT_LIVE2D_CHARACTER_ID,
+  type CharacterIndex,
+  type Live2DCharacter,
+  type HatchPetCharacter,
+} from '../shared/character';
 import type { CharacterHostHandle } from './render/character-host';
 import { HatchPetHost } from './render/hatch-pet-host';
 import { PetMenu } from './ui/pet-menu';
@@ -30,6 +36,7 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [Live2DHost, setLive2DHost] = useState<typeof import('./render/character-host').CharacterHost | null>(null);
   const selectionVersion = useRef(0);
+  const cubismMissingOnBootRef = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPanelOpen, setMenuPanelOpen] = useState(false);
   const [scale, setScale] = useState(1);
@@ -284,9 +291,32 @@ export default function App() {
           setIndex(idx);
           if (initial) {
             const cfg = await window.petAPI?.getConfig?.();
-            const preferred = [...idx.live2d, ...idx.hatchPet].find((c) => c.id === cfg?.defaultCharacterId);
-            if (!cancelled && preferred && version === selectionVersion.current) {
-              await selectCharacter(preferred);
+            const allChars = [...idx.live2d, ...idx.hatchPet];
+            if (cfg?.defaultCharacterId === BUILTIN_PARALLAX_CHARACTER_ID) {
+              cubismMissingOnBootRef.current = false;
+            } else {
+              const configured = cfg?.defaultCharacterId
+                ? allChars.find((c) => c.id === cfg.defaultCharacterId)
+                : undefined;
+              const preferred =
+                configured ??
+                idx.live2d.find((c) => c.id === DEFAULT_LIVE2D_CHARACTER_ID) ??
+                idx.live2d[0];
+              if (!cancelled && preferred && version === selectionVersion.current) {
+                if (preferred.type === 'live2d') {
+                  const status = await window.petAPI?.getCubismCoreStatus?.().catch(() => null);
+                  if (status?.installed) {
+                    cubismMissingOnBootRef.current = false;
+                    await selectCharacter(preferred);
+                  } else {
+                    // 未安装官方 Cubism Core 时静默回退到内置 3D 视差白龙司书，避免启动报错
+                    cubismMissingOnBootRef.current = true;
+                  }
+                } else {
+                  cubismMissingOnBootRef.current = false;
+                  await selectCharacter(preferred);
+                }
+              }
             }
           }
         })
@@ -327,7 +357,12 @@ export default function App() {
       } catch {
         // ignore storage error
       }
-      showHintSpeech('嗨～右键点我可以打开对话和设置哦！', 5000);
+      showHintSpeech(
+        cubismMissingOnBootRef.current
+          ? '已内置白龙司书 Live2D 模型，右键 → 切换角色 可一键导入官方 Cubism Core 开启 Live2D！'
+          : '嗨～右键点我可以打开对话和设置哦！',
+        cubismMissingOnBootRef.current ? 8000 : 5000,
+      );
     }, 450);
     return () => window.clearTimeout(timer);
   }, [index, showHintSpeech]);
@@ -348,7 +383,7 @@ export default function App() {
       setModelHidden(false);
       return;
     }
-    if (id === null) {
+    if (id === null || id === BUILTIN_PARALLAX_CHARACTER_ID) {
       manualSwitchRef.current = true;
       void selectCharacter();
       return;
@@ -518,7 +553,7 @@ export default function App() {
 
       <PetMenu
         open={menuOpen}
-        placeByDragon={!active && !modelHidden && !chatOpen}
+        placeByDragon={!modelHidden && (!!active || !chatOpen)}
         onPanelOpenChange={setMenuPanelOpen}
         onClose={() => setMenuOpen(false)}
         characters={characters}

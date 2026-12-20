@@ -1,0 +1,44 @@
+name: 🐛 Bug 反馈 (Bug Report)
+description: 反馈程序崩溃、Live2D 显示/穿透异常、窗口抢焦点或功能故障
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题现象
+      description: 简短描述遇到了什么问题，以及预期行为是什么
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 当前角色模式
+      options:
+        - Live2D 白龙司书（内置 v7）
+        - 内置白龙司书（3D 视差回退）
+        - 用户导入的其他 Live2D 模型
+        - Hatch-Pet 角色
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 软件版本与系统
+      placeholder: 例如：v0.2.0 / Windows 11 23H2 / 2560×1440 125% DPI
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 启动白龙司书桌宠...
+        2. 执行...
+        3. 出现...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与补充信息（请勿粘贴 API Key！）
+      description: 如主进程报错，可附 `%APPDATA%\BailongSishuDesktopPet\logs\main-error.log` 脱敏片段

@@ -23,10 +23,14 @@ extraFiles:
     to: 使用说明与功能介绍.md
 
 extraResources:
+  - from: live2d/BaiLongSiShu
+    to: live2d/BaiLongSiShu
   - from: ../LICENSE
     to: LICENSE
   - from: ../ASSETS.md
     to: ASSETS.md
+  - from: ../THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
   - from: ../使用说明与功能介绍.html
     to: 使用说明与功能介绍.html
   - from: ../使用说明与功能介绍.md

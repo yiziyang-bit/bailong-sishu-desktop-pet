@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📚 使用说明与常见问题
+    url: https://github.com/yiziyang-bit/bailong-sishu-desktop-pet#readme
+    about: 提问前可先查阅中英文 README 与离线使用说明
+  - name: 🔐 安全漏洞私密报告
+    url: https://github.com/yiziyang-bit/bailong-sishu-desktop-pet/security/advisories/new
+    about: 涉及安全漏洞或密钥风险请勿公开提交 Issue
